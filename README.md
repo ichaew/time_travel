@@ -1,34 +1,33 @@
 # TIME TRAVEL — 과거와 현재를 잇는 여행
 
-한국관광공사 TourAPI를 활용해 국내 문화시설과 관광지를 탐색하고, 마음에 드는 장소를 개인 보관함에 저장하는 웹앱입니다.
+한국관광공사 TourAPI(`KorService2`)를 활용해 국내 문화시설과 관광지를 탐색하고, 마음에 드는 장소를 `localStorage`에 저장해 모아보는 웹앱입니다.
 
 ## 주요 기능
 - TourAPI를 통한 문화시설(분류 코드 14) 및 관광지(분류 코드 12) 조회
-- 지역 선택 및 키워드 검색
-- 관광지 상세 정보 모달
-- 네이버 지도 검색 연결
-- localStorage 기반 나만의 여행 보관함(찜하기)
+- 지역(시·도) 및 유형 필터링, 키워드 검색
+- 관광지 상세 정보 모달 및 네이버 지도 검색 연결
+- `localStorage` 기반 찜하기 및 **찜한 여행지 모아보기**
 
-## 실행 방법
-1. `index.html`을 브라우저에서 열거나 VS Code Live Server로 실행합니다.
-2. 공공데이터포털에서 발급받은 한국관광공사 국문 관광정보 서비스 일반 인증키(Encoding)를 화면의 인증키 입력란에 입력합니다.
-3. `관광지 불러오기`를 누릅니다.
+## 설치 및 실행 방법
+별도의 빌드 도구나 서버 설치가 필요 없습니다.
+1. 저장소를 클론하거나 `index.html`을 내려받습니다.
+2. `index.html`의 `SERVICE_KEY`에 공공데이터포털 일반 인증키(Encoding)가 설정되어 있는지 확인합니다.
+3. VS Code Live Server 등 정적 서버로 열거나 GitHub Pages 주소로 접속합니다.
 
-## GitHub Pages 배포
-1. GitHub에 새 Public Repository를 만듭니다.
-2. `index.html`과 `README.md`를 저장소 최상위(root)에 업로드합니다.
-3. Settings → Pages → Deploy from a branch → `main` / `/(root)` → Save를 선택합니다.
-4. 생성된 GitHub Pages 주소로 접속해 동작을 확인합니다.
+## 사용법
+1. 페이지 접속 시 자동으로 여행지 목록이 불러와집니다.
+2. 지역 탭, 유형 선택, 검색창으로 원하는 장소를 찾습니다.
+3. 카드의 `♡` 버튼으로 찜하고, `♥ 찜한 여행지` 토글로 저장한 항목만 모아서 봅니다.
+4. 카드를 클릭해 상세 설명을 확인하고 네이버 지도 링크로 이동합니다.
 
 ## 기술 스택
 - HTML5
 - CSS3
 - Vanilla JavaScript (Fetch API)
-- 한국관광공사 국문 관광정보 서비스 TourAPI (KorService2)
-- Browser localStorage
+- 한국관광공사 국문 관광정보 서비스 TourAPI (`KorService2`)
+- Browser `localStorage`
 - GitHub Pages
 
 ## 유의사항
-- 인증키는 코드에 하드코딩하지 않고 페이지에서 직접 입력하도록 구성했습니다. 입력한 키는 브라우저에 저장하지 않습니다.
-- GitHub Pages는 정적 호스팅이므로 브라우저에서 API를 직접 호출합니다. API의 CORS 정책이나 인증키 상태에 따라 호출이 제한될 수 있습니다.
-- 실제 배포 전 인증키 노출 및 호출 제한 정책을 확인하세요.
+- GitHub Pages 정적 환경에서 브라우저가 TourAPI를 직접 호출하므로, API 상태나 호출 한도에 따라 로딩이 지연·제한될 수 있습니다.
+- 클라이언트 코드에 인증키가 포함되므로 실제 운영 시에는 트래픽 제한 및 키 관리 정책을 확인해야 합니다.
