@@ -34,8 +34,11 @@
     .filters{display:flex;flex-wrap:wrap;gap:8px;margin:22px 0 18px}
     .filter{border:1px solid var(--line);background:transparent;color:var(--muted);padding:8px 15px;border-radius:30px;font-size:12px;cursor:pointer;transition:.2s}
     .filter.active,.filter:hover{background:var(--red);border-color:var(--red);color:white}
-    .toolbar{display:flex;justify-content:space-between;align-items:center;margin:15px 0 20px;gap:10px}
+    .toolbar{display:flex;justify-content:space-between;align-items:center;margin:15px 0 20px;gap:10px;flex-wrap:wrap}
+    .toolbar-right{display:flex;align-items:center;gap:8px}
     .toolbar select{border:1px solid var(--line);background:var(--white);padding:9px 12px;color:var(--ink)}
+    .fav-toggle{border:1px solid var(--red);background:transparent;color:var(--red);padding:8px 14px;border-radius:30px;font-size:12px;font-weight:500;cursor:pointer;transition:.2s}
+    .fav-toggle.active,.fav-toggle:hover{background:var(--red);color:#fff}
     #status{font-size:12px;color:var(--muted)}
     .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:22px}
     .place{background:var(--white);border:1px solid var(--line);cursor:pointer;transition:transform .2s,box-shadow .2s;min-width:0}
@@ -50,7 +53,7 @@
     .place p{font-size:12px;color:var(--muted);line-height:1.7;margin:0;min-height:40px}
     .card-bottom{display:flex;justify-content:space-between;align-items:center;margin-top:17px;padding-top:12px;border-top:1px solid var(--line);font-size:11px;color:var(--muted)}
     .save{border:0;background:transparent;color:var(--red);cursor:pointer;font-size:17px;padding:0 3px}
-    .empty{grid-column:1/-1;text-align:center;padding:65px 10px;color:var(--muted);font-size:13px}
+    .empty{grid-column:1/-1;text-align:center;padding:65px 10px;color:var(--muted);font-size:13px;line-height:1.8}
     .more-wrap{text-align:center;margin-top:35px}
     .more{background:transparent;border:1px solid var(--red);color:var(--red);padding:12px 30px;cursor:pointer}
     footer{border-top:1px solid var(--line);padding:28px;text-align:center;color:var(--muted);font-size:11px;letter-spacing:1px}
@@ -115,11 +118,14 @@
 
       <div class="toolbar">
         <span id="status">여행지를 불러오는 중입니다...</span>
-        <select id="category">
-          <option value="all">전체 유형</option>
-          <option value="14">문화시설</option>
-          <option value="12">관광지</option>
-        </select>
+        <div class="toolbar-right">
+          <button class="fav-toggle" id="favToggleBtn" type="button" aria-pressed="false">♥ 찜한 여행지 (0)</button>
+          <select id="category">
+            <option value="all">전체 유형</option>
+            <option value="14">문화시설</option>
+            <option value="12">관광지</option>
+          </select>
+        </div>
       </div>
       <div class="grid" id="placeGrid"><div class="empty">여행지 정보를 불러오고 있어요.</div></div>
       <div class="more-wrap"><button class="more" id="moreBtn" hidden>여행지 더 보기</button></div>
@@ -145,26 +151,72 @@
   </div>
 
   <script>
-    // 공공데이터포털에서 발급받은 '일반 인증키(Encoding)'를 아래 따옴표 안에 붙여넣으세요.
-    // 화면에는 인증키 입력칸이 나타나지 않으며, 페이지가 열리면 자동으로 데이터를 불러옵니다.
     const SERVICE_KEY = "a1abdcf7b9453f2773ce7f78c6f376f37acf4ba395910e82114b2fc9a9acfe55";
     const API_BASE = "https://apis.data.go.kr/B551011/KorService2";
-    const COMMON = "MobileOS=ETC&MobileApp=TIME_TRAVEL&_type=json";
+    const FAV_IDS_KEY = "timeTravelFavorites";
+    const FAV_CACHE_KEY = "timeTravelFavoriteItems";
 
-    const state = { area:"", category:"all", keyword:"", page:1, pageSize:18, items:[], filtered:[], favorites:JSON.parse(localStorage.getItem("timeTravelFavorites")||"[]"), selected:null, loading:false };
+    const savedIds = JSON.parse(localStorage.getItem(FAV_IDS_KEY) || "[]").map(String);
+    const savedCache = JSON.parse(localStorage.getItem(FAV_CACHE_KEY) || "{}");
+
+    const state = {
+      area: "",
+      category: "all",
+      keyword: "",
+      onlyFavorites: false,
+      page: 1,
+      pageSize: 18,
+      items: [],
+      filtered: [],
+      favorites: savedIds,
+      favoriteCache: savedCache,
+      selected: null,
+      loading: false
+    };
+
     const $ = (id) => document.getElementById(id);
     const grid = $("placeGrid");
 
-    function apiUrl(endpoint, params={}) {
-      const query = new URLSearchParams({ ...params, MobileOS:"ETC", MobileApp:"TIME_TRAVEL", _type:"json", serviceKey:SERVICE_KEY });
+    function apiUrl(endpoint, params = {}) {
+      const query = new URLSearchParams({
+        ...params,
+        MobileOS: "ETC",
+        MobileApp: "TIME_TRAVEL",
+        _type: "json",
+        serviceKey: SERVICE_KEY
+      });
       return `${API_BASE}/${endpoint}?${query.toString()}`;
     }
+
     function itemList(data) {
       const raw = data?.response?.body?.items?.item;
       if (!raw) return [];
       return Array.isArray(raw) ? raw : [raw];
     }
-    function safeText(value) { return String(value || "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
+
+    function safeText(value) {
+      return String(value || "").replace(/[&<>"']/g, (c) => ({
+        "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+      }[c]));
+    }
+
+    function persistFavorites() {
+      localStorage.setItem(FAV_IDS_KEY, JSON.stringify(state.favorites));
+      localStorage.setItem(FAV_CACHE_KEY, JSON.stringify(state.favoriteCache));
+      updateFavButton();
+    }
+
+    function updateFavButton() {
+      const btn = $("favToggleBtn");
+      btn.textContent = `♥ 찜한 여행지 (${state.favorites.length})`;
+      btn.classList.toggle("active", state.onlyFavorites);
+      btn.setAttribute("aria-pressed", String(state.onlyFavorites));
+    }
+
+    function findItemById(id) {
+      id = String(id);
+      return state.items.find((x) => String(x.contentid) === id) || state.favoriteCache[id] || null;
+    }
 
     async function loadPlaces() {
       if (state.loading) return;
@@ -177,95 +229,205 @@
       $("status").textContent = "여행지를 불러오는 중입니다...";
       grid.innerHTML = '<div class="empty">잠시만 기다려 주세요.</div>';
       try {
-        const categories = state.category === "all" ? ["14","12"] : [state.category];
-        const results = await Promise.all(categories.map(cat => fetch(apiUrl("areaBasedList2", {
-          numOfRows:"100", pageNo:"1", arrange:"A", contentTypeId:cat,
-          ...(state.area ? {areaCode:state.area} : {})
-        })).then(r => { if(!r.ok) throw new Error("API 응답 오류"); return r.json(); })));
+        const categories = state.category === "all" ? ["14", "12"] : [state.category];
+        const results = await Promise.all(categories.map((cat) =>
+          fetch(apiUrl("areaBasedList2", {
+            numOfRows: "100",
+            pageNo: "1",
+            arrange: "A",
+            contentTypeId: cat,
+            ...(state.area ? { areaCode: state.area } : {})
+          })).then((r) => {
+            if (!r.ok) throw new Error("API 응답 오류");
+            return r.json();
+          })
+        ));
         const all = results.flatMap(itemList);
         const unique = new Map();
-        all.forEach(item => { if(item.contentid) unique.set(item.contentid, item); });
+        all.forEach((item) => {
+          if (item.contentid) unique.set(String(item.contentid), item);
+        });
         state.items = [...unique.values()];
+
+        // 이미 찜한 항목이 현재 목록에 있으면 캐시 최신화
+        let cacheUpdated = false;
+        state.items.forEach((item) => {
+          const id = String(item.contentid);
+          if (state.favorites.includes(id)) {
+            state.favoriteCache[id] = item;
+            cacheUpdated = true;
+          }
+        });
+        if (cacheUpdated) persistFavorites();
+
         applyFilters();
       } catch (error) {
         console.error(error);
+        if (state.onlyFavorites) {
+          applyFilters();
+          return;
+        }
         $("status").textContent = "데이터를 불러오지 못했습니다.";
         grid.innerHTML = '<div class="empty">관광지 정보를 가져오지 못했어요.<br>인증키가 정확한지, 공공데이터포털 활용 신청이 승인됐는지 확인해 주세요.</div>';
-      } finally { state.loading = false; }
+      } finally {
+        state.loading = false;
+      }
     }
 
     function applyFilters() {
       const key = state.keyword.trim().toLowerCase();
-      state.filtered = state.items.filter(item => !key || (item.title||"").toLowerCase().includes(key));
+      const source = state.onlyFavorites
+        ? state.favorites.map((id) => findItemById(id)).filter(Boolean)
+        : state.items;
+
+      state.filtered = source.filter((item) => {
+        const matchesKeyword = !key || (item.title || "").toLowerCase().includes(key);
+        const matchesCategory = !state.onlyFavorites || state.category === "all" || String(item.contenttypeid) === state.category;
+        return matchesKeyword && matchesCategory;
+      });
       state.page = 1;
       renderPlaces();
     }
+
     function renderPlaces() {
       const shown = state.filtered.slice(0, state.page * state.pageSize);
-      $("status").textContent = `총 ${state.filtered.length}개의 여행지`;
+      $("status").textContent = state.onlyFavorites
+        ? `찜한 여행지 ${state.filtered.length}곳`
+        : `총 ${state.filtered.length}개의 여행지`;
       $("moreBtn").hidden = shown.length >= state.filtered.length;
-      if (!shown.length) { grid.innerHTML = '<div class="empty">검색 결과가 없습니다. 다른 지역이나 검색어를 선택해 보세요.</div>'; return; }
-      grid.innerHTML = shown.map(item => {
-        const saved = state.favorites.includes(String(item.contentid));
+
+      if (!shown.length) {
+        grid.innerHTML = state.onlyFavorites
+          ? '<div class="empty">아직 찜한 여행지가 없습니다.<br>카드 오른쪽 아래의 ♡ 버튼을 눌러 여행지를 모아보세요.</div>'
+          : '<div class="empty">검색 결과가 없습니다. 다른 지역이나 검색어를 선택해 보세요.</div>';
+        return;
+      }
+
+      grid.innerHTML = shown.map((item) => {
+        const id = String(item.contentid);
+        const saved = state.favorites.includes(id);
         const image = item.firstimage || item.firstimage2;
-        return `<article class="place" data-id="${safeText(item.contentid)}">
+        return `<article class="place" data-id="${safeText(id)}">
           <div class="photo">${image ? `<img src="${safeText(image)}" alt="${safeText(item.title)}" loading="lazy" onerror="this.parentElement.innerHTML='<div class=noimg>TIME TRAVEL</div>'">` : '<div class="noimg">TIME TRAVEL</div>'}</div>
-          <div class="place-body"><div class="meta">${safeText(item.addr1 || "대한민국")} · ${item.contenttypeid==="14"?"문화시설":"관광지"}</div>
-          <h3>${safeText(item.title)}</h3><p>${safeText(item.addr1 || "주소 정보가 없습니다.")}</p>
-          <div class="card-bottom"><span>자세히 보기 →</span><button class="save" data-save="${safeText(item.contentid)}" aria-label="즐겨찾기">${saved?"♥":"♡"}</button></div></div></article>`;
+          <div class="place-body">
+            <div class="meta">${safeText(item.addr1 || "대한민국")} · ${item.contenttypeid === "14" ? "문화시설" : "관광지"}</div>
+            <h3>${safeText(item.title)}</h3>
+            <p>${safeText(item.addr1 || "주소 정보가 없습니다.")}</p>
+            <div class="card-bottom">
+              <span>자세히 보기 →</span>
+              <button class="save" data-save="${safeText(id)}" aria-label="즐겨찾기">${saved ? "♥" : "♡"}</button>
+            </div>
+          </div>
+        </article>`;
       }).join("");
-      grid.querySelectorAll(".place").forEach(card => card.addEventListener("click", e => {
+
+      grid.querySelectorAll(".place").forEach((card) => card.addEventListener("click", (e) => {
         if (e.target.closest("[data-save]")) return;
-        const item = state.items.find(x => String(x.contentid) === card.dataset.id);
-        if(item) openDetail(item);
+        const item = findItemById(card.dataset.id);
+        if (item) openDetail(item);
       }));
-      grid.querySelectorAll("[data-save]").forEach(btn => btn.addEventListener("click", e => {
-        e.stopPropagation(); toggleFavorite(btn.dataset.save); renderPlaces();
+
+      grid.querySelectorAll("[data-save]").forEach((btn) => btn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        toggleFavorite(btn.dataset.save);
+        if (state.onlyFavorites) applyFilters();
+        else renderPlaces();
       }));
     }
+
     function toggleFavorite(id) {
       id = String(id);
-      state.favorites = state.favorites.includes(id) ? state.favorites.filter(x=>x!==id) : [...state.favorites,id];
-      localStorage.setItem("timeTravelFavorites", JSON.stringify(state.favorites));
+      if (state.favorites.includes(id)) {
+        state.favorites = state.favorites.filter((x) => x !== id);
+        delete state.favoriteCache[id];
+      } else {
+        state.favorites = [...state.favorites, id];
+        const item = findItemById(id);
+        if (item) state.favoriteCache[id] = item;
+      }
+      persistFavorites();
     }
+
     async function openDetail(item) {
       state.selected = item;
+      const id = String(item.contentid);
       $("modalImg").src = item.firstimage || item.firstimage2 || "";
       $("modalImg").style.display = (item.firstimage || item.firstimage2) ? "block" : "none";
-      $("modalMeta").textContent = `${item.addr1 || "대한민국"} · ${item.contenttypeid==="14"?"문화시설":"관광지"}`;
+      $("modalMeta").textContent = `${item.addr1 || "대한민국"} · ${item.contenttypeid === "14" ? "문화시설" : "관광지"}`;
       $("modalTitle").textContent = item.title || "여행지";
       $("modalDesc").textContent = item.overview || "상세 설명을 불러오는 중입니다.";
-      $("mapLink").href = `https://map.naver.com/p/search/${encodeURIComponent(item.title + " " + (item.addr1||""))}`;
-      $("modalSave").textContent = state.favorites.includes(String(item.contentid)) ? "즐겨찾기 해제" : "즐겨찾기";
+      $("mapLink").href = `https://map.naver.com/p/search/${encodeURIComponent((item.title || "") + " " + (item.addr1 || ""))}`;
+      $("modalSave").textContent = state.favorites.includes(id) ? "즐겨찾기 해제" : "즐겨찾기";
       $("detailModal").classList.add("open");
       try {
-        const response = await fetch(apiUrl("detailCommon2", { contentId:item.contentid, contentTypeId:item.contenttypeid||"12", defaultYN:"Y", overviewYN:"Y", addrinfoYN:"Y", firstImageYN:"Y" }));
+        const response = await fetch(apiUrl("detailCommon2", {
+          contentId: item.contentid,
+          contentTypeId: item.contenttypeid || "12",
+          defaultYN: "Y",
+          overviewYN: "Y",
+          addrinfoYN: "Y",
+          firstImageYN: "Y"
+        }));
         const data = await response.json();
         const detail = itemList(data)[0];
-        if(detail?.overview) $("modalDesc").textContent = detail.overview.replace(/<[^>]*>/g," ").trim();
-      } catch(e) { console.warn("상세 정보 요청 실패",e); }
+        if (detail?.overview) $("modalDesc").textContent = detail.overview.replace(/<[^>]*>/g, " ").trim();
+      } catch (e) {
+        console.warn("상세 정보 요청 실패", e);
+      }
     }
-    $("regionFilters").addEventListener("click", e => {
+
+    $("favToggleBtn").addEventListener("click", () => {
+      state.onlyFavorites = !state.onlyFavorites;
+      updateFavButton();
+      applyFilters();
+    });
+
+    $("regionFilters").addEventListener("click", (e) => {
       const btn = e.target.closest("[data-area]");
-      if(!btn) return;
-      document.querySelectorAll(".filter").forEach(x=>x.classList.remove("active"));
+      if (!btn) return;
+      document.querySelectorAll(".filter").forEach((x) => x.classList.remove("active"));
       btn.classList.add("active");
       state.area = btn.dataset.area;
+      if (state.onlyFavorites) {
+        state.onlyFavorites = false;
+        updateFavButton();
+      }
       loadPlaces();
     });
-    $("category").addEventListener("change", e => { state.category=e.target.value; loadPlaces(); });
-    function search() { state.keyword=$("keyword").value; applyFilters(); }
+
+    $("category").addEventListener("change", (e) => {
+      state.category = e.target.value;
+      if (state.onlyFavorites) applyFilters();
+      else loadPlaces();
+    });
+
+    function search() {
+      state.keyword = $("keyword").value;
+      applyFilters();
+    }
+
     $("searchBtn").addEventListener("click", search);
-    $("keyword").addEventListener("keydown", e => { if(e.key==="Enter") search(); });
-    $("moreBtn").addEventListener("click", () => { state.page++; renderPlaces(); });
-    $("closeModal").addEventListener("click", () => $("detailModal").classList.remove("open"));
-    $("detailModal").addEventListener("click", e => { if(e.target.id==="detailModal") $("detailModal").classList.remove("open"); });
-    $("modalSave").addEventListener("click", () => {
-      if(!state.selected) return;
-      toggleFavorite(state.selected.contentid);
-      $("modalSave").textContent = state.favorites.includes(String(state.selected.contentid)) ? "즐겨찾기 해제" : "즐겨찾기";
+    $("keyword").addEventListener("keydown", (e) => {
+      if (e.key === "Enter") search();
+    });
+    $("moreBtn").addEventListener("click", () => {
+      state.page++;
       renderPlaces();
     });
+    $("closeModal").addEventListener("click", () => $("detailModal").classList.remove("open"));
+    $("detailModal").addEventListener("click", (e) => {
+      if (e.target.id === "detailModal") $("detailModal").classList.remove("open");
+    });
+    $("modalSave").addEventListener("click", () => {
+      if (!state.selected) return;
+      const id = String(state.selected.contentid);
+      toggleFavorite(id);
+      $("modalSave").textContent = state.favorites.includes(id) ? "즐겨찾기 해제" : "즐겨찾기";
+      if (state.onlyFavorites) applyFilters();
+      else renderPlaces();
+    });
+
+    updateFavButton();
     loadPlaces();
   </script>
 </body>
